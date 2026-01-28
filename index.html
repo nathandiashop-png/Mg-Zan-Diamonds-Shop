@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mg Zan Diamond Shop</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        :root { --primary: #00d2ff; --accent: #ff007b; --bg: #0a0a0c; --card: rgba(255, 255, 255, 0.08); --success: #00ff88; --pending: #ffcc00; --danger: #ff4444; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: #eee; margin: 0; padding-bottom: 90px; }
+        .container { max-width: 450px; margin: auto; padding: 15px; }
+        .hidden { display: none !important; }
+        .card { background: var(--card); border-radius: 12px; padding: 15px; border: 1px solid rgba(255,255,255,0.1); margin-bottom: 12px; position: relative; }
+        input, select { width: 100%; padding: 12px; margin: 8px 0; border-radius: 8px; background: #1a1a1a; color: white; border: 1px solid #333; box-sizing: border-box; }
+        .btn { width: 100%; padding: 10px; border-radius: 8px; border: none; font-weight: bold; cursor: pointer; margin-top: 5px; transition: 0.3s; }
+        .btn-wallet { background: var(--primary); color: #000; }
+        .btn-direct { background: var(--accent); color: #fff; }
+        .top-bar { background: rgba(0,0,0,0.9); padding: 15px; display: flex; justify-content: space-between; position: sticky; top: 0; z-index: 100; border-bottom: 1px solid var(--primary); }
+        .section-title { font-size: 0.9rem; color: var(--primary); margin: 15px 0 5px; border-left: 3px solid var(--accent); padding-left: 10px; font-weight: bold; }
+        
+        /* Price Grid Design */
+        .price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 15px; }
+        .price-item { background: rgba(255,255,255,0.03); padding: 10px 5px; border-radius: 10px; text-align: center; border: 1px solid #333; cursor: pointer; font-size: 0.7rem; transition: 0.2s; }
+        .price-item img { width: 45px; height: 45px; object-fit: contain; margin-bottom: 5px; border-radius: 5px; }
+        .price-item.selected { border-color: var(--accent); background: rgba(255,0,123,0.1); transform: scale(1.02); }
+        
+        /* Payment Logo Styling */
+        .pay-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.05); padding-bottom: 8px; }
+        .pay-logo { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; border: 1px solid #444; }
+        .pay-text { font-size: 0.85rem; line-height: 1.4; }
+
+        .bottom-nav { position: fixed; bottom: 0; width: 100%; max-width: 450px; background: #111; display: flex; justify-content: space-around; padding: 10px 0; border-top: 1px solid #333; z-index: 1000; }
+        .nav-item { text-align: center; color: #777; font-size: 0.65rem; cursor: pointer; flex: 1; }
+        .nav-item.active { color: var(--primary); font-weight: bold; }
+        .st-badge { font-size: 0.65rem; padding: 3px 8px; border-radius: 5px; font-weight: bold; text-transform: uppercase; float: right; }
+        .st-pending { background: var(--pending); color: #000; }
+        .st-done { background: var(--success); color: #000; }
+        .st-cancel { background: var(--danger); color: #fff; }
+        .chat-container { height: 400px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: rgba(0,0,0,0.2); border-radius: 10px; }
+        .msg { max-width: 80%; padding: 8px; border-radius: 12px; font-size: 0.8rem; word-wrap: break-word; position: relative; }
+        .msg.sent { align-self: flex-end; background: var(--primary); color: #000; }
+        .msg.received { align-self: flex-start; background: #333; }
+        .msg-time { font-size: 0.6rem; opacity: 0.6; display: block; margin-top: 4px; text-align: right; }
+        .chat-img { width: 100%; border-radius: 5px; margin-top: 5px; cursor: pointer; }
+        .pay-info { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 12px; margin-bottom: 15px; border: 1px solid #333; }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="topNav" class="top-bar hidden">
+        <div><small id="userLabel"></small><br><b>💰 <span id="uBal">0</span> MMK</b></div>
+        <button onclick="logout()" style="background:none; border:1px solid red; color:red; padding:4px 8px; border-radius:5px; font-size:0.7rem;">Logout</button>
+    </div>
+
+    <div class="container">
+        <div id="authPanel">
+            <h2 style="text-align:center; color:var(--primary);">💎 Mg Zan Diamond Shop</h2>
+            <div id="loginView" class="card">
+                <h3>Login</h3>
+                <input type="text" id="lUser" placeholder="Username">
+                <input type="password" id="lPass" placeholder="Password">
+                <button class="btn btn-wallet" onclick="handleLogin()">LOGIN</button>
+                <p onclick="toggleAuth(true)" style="text-align:center; cursor:pointer;"><small>Create New Account</small></p>
+            </div>
+            <div id="signView" class="card hidden">
+                <h3>Create Account</h3>
+                <input type="text" id="sUser" placeholder="Username">
+                <input type="password" id="sPass" placeholder="Password">
+                <input type="password" id="sPassCon" placeholder="Confirm Password">
+                <input type="number" id="sPhone" placeholder="Phone (09xxxxxxxxx)">
+                <button class="btn btn-direct" onclick="handleSignUp()">SIGN UP</button>
+                <p onclick="toggleAuth(false)" style="text-align:center; cursor:pointer;"><small>Back to Login</small></p>
+            </div>
+        </div>
+
+        <div id="shopPage" class="hidden">
+            <div class="section-title">Weekly / Twilight</div>
+            <div id="gridWeekly" class="price-grid"></div>
+            <div class="section-title">Normal Diamonds</div>
+            <div id="gridNormal" class="price-grid"></div>
+            <div class="section-title">Promo Double (2x)</div>
+            <div id="gridDouble" class="price-grid"></div>
+            
+            <div class="card" style="text-align:center;">
+                <h4 id="selText">Diamond ရွေးချယ်ပါ</h4>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn btn-direct" onclick="toggleForm('direct')">တိုက်ရိုက်ဝယ်မည်</button>
+                    <button class="btn btn-wallet" onclick="toggleForm('wallet')">Wallet ဖြင့်ဝယ်မည်</button>
+                </div>
+            </div>
+
+            <div id="directForm" class="card hidden">
+                <div class="pay-info">
+                    <div class="pay-row">
+                        <img src="https://i.postimg.cc/qRJw5KsW/16c3c27e082278d0c6966a494e25832d.jpg" class="pay-logo">
+                        <div class="pay-text"><b>KBZ Pay</b><br>09262967514<br>Su Su Kyi</div>
+                    </div>
+                    <div class="pay-row" style="border:none; padding:0;">
+                        <img src="https://i.postimg.cc/C5vQNN9X/ab76bb0483ac7c445251c650cc7c1227.jpg" class="pay-logo">
+                        <div class="pay-text"><b>Wave Money</b><br>09883174701<br>Su Su Kyi</div>
+                    </div>
+                </div>
+                <input type="text" id="dGid" placeholder="Player ID"><input type="text" id="dSid" placeholder="Server ID">
+                <input type="text" id="dTele" placeholder="Telegram Username">
+                <input type="text" id="dLast5" placeholder="ပြေစာနောက်ဆုံး ၅ လုံး">
+                <input type="file" id="dFile" accept="image/*">
+                <button class="btn btn-direct" onclick="submitOrder('direct')">အော်ဒါတင်မည်</button>
+            </div>
+
+            <div id="walletForm" class="card hidden">
+                <input type="text" id="wGid" placeholder="Player ID"><input type="text" id="wSid" placeholder="Server ID">
+                <input type="text" id="wTele" placeholder="Telegram Username">
+                <button class="btn btn-wallet" onclick="submitOrder('wallet')">Wallet ဖြင့်ဝယ်မည်</button>
+            </div>
+        </div>
+
+        <div id="ordersPage" class="hidden"><div class="section-title">My Orders</div><div id="userOrders"></div></div>
+
+        <div id="topupPage" class="hidden">
+            <div class="card">
+                <h3>💰 Wallet ငွေသွင်းရန်</h3>
+                <div class="pay-info">
+                    <div class="pay-row">
+                        <img src="https://i.postimg.cc/qRJw5KsW/16c3c27e082278d0c6966a494e25832d.jpg" class="pay-logo">
+                        <div class="pay-text"><b>KBZ Pay</b><br>09262967514<br>Su Su Kyi</div>
+                    </div>
+                    <div class="pay-row" style="border:none; padding:0;">
+                        <img src="https://i.postimg.cc/C5vQNN9X/ab76bb0483ac7c445251c650cc7c1227.jpg" class="pay-logo">
+                        <div class="pay-text"><b>Wave Money</b><br>09883174701<br>Su Su Kyi</div>
+                    </div>
+                </div>
+                <input type="number" id="tAmt" placeholder="သွင်းမည့်ပမာဏ (Amount)">
+                <input type="text" id="tTele" placeholder="Telegram Username">
+                <input type="text" id="tLast5" placeholder="ပြေစာနောက်ဆုံး ၅ လုံး">
+                <input type="file" id="tFile" accept="image/*">
+                <button class="btn btn-wallet" onclick="submitDeposit()">ငွေသွင်းလွှာပို့မည်</button>
+            </div>
+        </div>
+
+        <div id="chatPage" class="hidden">
+            <div class="card" style="padding:10px;">
+                <h3 id="chatTitle">Message</h3>
+                <div id="chatBox" class="chat-container"></div>
+                <div id="chatImgPreviewArea" class="hidden" style="margin-top:10px; position:relative;">
+                    <img id="chatImgPreview" style="max-height:100px; border-radius:5px;">
+                    <button onclick="clearChatImg()" style="position:absolute; top:0; background:red; color:white; border:none; border-radius:50%; width:20px; height:20px;">×</button>
+                </div>
+                <div style="display:flex; gap:5px; margin-top:10px; align-items:center;">
+                    <label for="chatFile" style="cursor:pointer; background:#333; padding:10px; border-radius:8px;">🖼️</label>
+                    <input type="file" id="chatFile" accept="image/*" class="hidden" onchange="previewMsgImg(this)">
+                    <input type="text" id="chatInput" placeholder="စာရိုက်ပါ..." style="margin:0;">
+                    <button class="btn btn-direct" style="width:70px; margin:0;" onclick="sendChat()">Send</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="admOrderPage" class="hidden"><div id="admPendingList"></div></div>
+        <div id="admDepositPage" class="hidden"><div id="admDepoList"></div></div>
+        <div id="admUserPage" class="hidden"><div id="admUserList"></div></div>
+    </div>
+
+    <div id="botNav" class="bottom-nav hidden">
+        <div class="nav-item user-nav active" onclick="nav('shop', this)">🏠<br>Shop</div>
+        <div class="nav-item user-nav" onclick="nav('orders', this)">📋<br>Orders</div>
+        <div class="nav-item user-nav" onclick="nav('topup', this)">💸<br>Topup</div>
+        <div class="nav-item user-nav" onclick="nav('chat', this)">💬<br>Chat</div>
+        <div class="nav-item adm-nav hidden" onclick="nav('admOrder', this)">📦<br>Orders</div>
+        <div class="nav-item adm-nav hidden" onclick="nav('admDeposit', this)">💰<br>Depo</div>
+        <div class="nav-item adm-nav hidden" onclick="nav('admUser', this)">👥<br>Users</div>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = { databaseURL: "https://mgzandiamondsshop-default-rtdb.firebaseio.com/" };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const TG_TOKEN = "8425735303:AAHmav374I3O_w9rSWqjiN6FkvbCEUlvAX8";
+    const TG_CHAT_ID = "7592705124";
+
+    const ADMIN_CREDS = { u: "Mg Zan 2010", p: "Mgzan262967514" };
+    let currentUser = null, selectedItem = null, activeChatUser = null, chatBase64 = null;
+
+    // Diamond Images from your links
+    const IMG_DIA_NORMAL = "https://i.postimg.cc/4dHknjMm/1769097221609.png";
+    const IMG_DIA_2X = "https://i.postimg.cc/Mp3FRd1d/1769097313758.png";
+    const IMG_WEEKLY = "https://i.postimg.cc/HnvKTzWY/1769096093733.png";
+
+    const PRICES = {
+        weekly: [
+            {n:"Weekly Pass (1x)", p:5800, img: IMG_WEEKLY}, {n:"Weekly Pass (2x)", p:11600, img: IMG_WEEKLY}, {n:"Weekly Pass (3x)", p:17400, img: IMG_WEEKLY},
+        ],
+        normal: [
+            {n:"11 Dia", p:750, img: IMG_DIA_NORMAL}, {n:"22 Dia", p:1450, img: IMG_DIA_NORMAL}, {n:"55 Dia", p:3550, img: IMG_DIA_NORMAL}, {n:"86 Dia", p:4900, img: IMG_DIA_NORMAL},
+            {n:"172 Dia", p:9750, img: IMG_DIA_NORMAL}, {n:"257 Dia", p:14150, img: IMG_DIA_NORMAL}, {n:"343 Dia", p:19050, img: IMG_DIA_NORMAL}, {n:"429 Dia", p:23850, img: IMG_DIA_NORMAL},
+            {n:"514 Dia", p:28300, img: IMG_DIA_NORMAL}, {n:"600 Dia", p:33200, img: IMG_DIA_NORMAL}, {n:"706 Dia", p:38250, img: IMG_DIA_NORMAL}, {n:"878 Dia", p:47950, img: IMG_DIA_NORMAL},
+            {n:"963 Dia", p:52400, img: IMG_DIA_NORMAL}, {n:"1049 Dia", p:57300, img: IMG_DIA_NORMAL}
+        ],
+        double: [
+            {n:"100 Dia (50+50)", p:3100, img: IMG_DIA_2X}, {n:"300 Dia (150+150)", p:9350, img: IMG_DIA_2X},
+            {n:"500 Dia (250+250)", p:14950, img: IMG_DIA_2X}, {n:"1000 Dia (500+500)", p:30650, img: IMG_DIA_2X}
+        ]
+    };
+
+    function startApp() {
+        currentUser = localStorage.getItem('zan_user');
+        if(!currentUser) return;
+        document.getElementById('authPanel').classList.add('hidden');
+        document.getElementById('topNav').classList.remove('hidden');
+        document.getElementById('botNav').classList.remove('hidden');
+        document.getElementById('userLabel').innerText = "User: " + currentUser;
+
+        if(currentUser === ADMIN_CREDS.u) {
+            document.querySelectorAll('.user-nav').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.adm-nav').forEach(el => el.classList.remove('hidden'));
+            loadAdminData(); nav('admOrder', document.querySelector('.adm-nav'));
+        } else {
+            loadUserBalance(); loadUserOrders(); renderPrices();
+            nav('shop', document.querySelector('.user-nav'));
+        }
+    }
+
+    async function handleLogin() {
+        const u = document.getElementById('lUser').value.trim(), p = document.getElementById('lPass').value;
+        if(u === ADMIN_CREDS.u && p === ADMIN_CREDS.p) currentUser = u;
+        else {
+            const snap = await db.ref('users/'+u).once('value');
+            if(snap.exists() && snap.val().password === p) currentUser = u; else return alert("Login Error!");
+        }
+        localStorage.setItem('zan_user', currentUser); startApp();
+    }
+
+    async function handleSignUp() {
+        const u = document.getElementById('sUser').value.trim(), p1 = document.getElementById('sPass').value, p2 = document.getElementById('sPassCon').value, ph = document.getElementById('sPhone').value;
+        if(!u || !p1 || !ph) return alert("Fill all fields");
+        if(p1 !== p2) return alert("Password mismatch");
+        await db.ref('users/'+u).set({ password: p1, phone: ph, balance: 0 });
+        alert("Account Created!"); location.reload();
+    }
+
+    async function sendToTelegram(message, imageBase64 = null) {
+        const url = `https://api.telegram.org/bot${TG_TOKEN}/${imageBase64 ? 'sendPhoto' : 'sendMessage'}`;
+        const formData = new FormData();
+        formData.append("chat_id", TG_CHAT_ID);
+        if (imageBase64) {
+            const blob = await (await fetch(imageBase64)).blob();
+            formData.append("photo", blob, "receipt.jpg");
+            formData.append("caption", message);
+        } else {
+            formData.append("text", message);
+            formData.append("parse_mode", "HTML");
+        }
+        try { await fetch(url, { method: "POST", body: formData }); } catch (e) { console.error(e); }
+    }
+
+    function renderPrices() {
+        const d = (arr, id) => { 
+            document.getElementById(id).innerHTML = arr.map(i => `
+                <div class="price-item" onclick="select(this, '${i.n}', ${i.p})">
+                    <img src="${i.img}">
+                    <br><b>${i.n}</b>
+                    <br><span style="color:var(--primary)">${i.p.toLocaleString()}ks</span>
+                </div>`).join(''); 
+        };
+        d(PRICES.weekly, 'gridWeekly'); d(PRICES.normal, 'gridNormal'); d(PRICES.double, 'gridDouble');
+    }
+
+    function select(el, n, p) { selectedItem = {n, p}; document.querySelectorAll('.price-item').forEach(x => x.classList.remove('selected')); el.classList.add('selected'); document.getElementById('selText').innerText = n + " ("+p.toLocaleString()+"ks)"; }
+
+    async function submitOrder(type) {
+        if(!selectedItem) return alert("Select Diamond");
+        const gid = document.getElementById(type==='direct'?'dGid':'wGid').value, 
+              sid = document.getElementById(type==='direct'?'dSid':'wSid').value, 
+              tele = document.getElementById(type==='direct'?'dTele':'wTele').value;
+        
+        if(!gid || !sid || !tele) return alert("အချက်အလက်အားလုံးဖြည့်ပါ");
+
+        let o = { webUser: currentUser, item: selectedItem.n, amount: selectedItem.p, gid, sid, tele, status: "pending", time: new Date().toLocaleString() };
+        let imgData = null;
+
+        if(type === 'direct') {
+            const f = document.getElementById('dFile').files[0], last5 = document.getElementById('dLast5').value;
+            if(!f || !last5) return alert("Slip and Last 5 digits required");
+            imgData = await toBase64(f); o.img = imgData; o.last5 = last5;
+        } else {
+            const b = (await db.ref('users/'+currentUser+'/balance').once('value')).val() || 0;
+            if(b < selectedItem.p) return alert("လက်ကျန်ငွေမလုံလောက်ပါ");
+            await db.ref('users/'+currentUser).update({ balance: b - selectedItem.p });
+            o.last5 = "Paid with Wallet";
+        }
+
+        await db.ref('orders').push(o);
+        const msg = `📦 <b>New Order!</b>\n👤 User: ${currentUser}\n💎 Item: ${o.item}\n💰 Price: ${o.amount} ks\n🆔 ID: ${gid} (${sid})\n✈️ Tele: ${tele}\n🔢 Slip: ${o.last5}`;
+        await sendToTelegram(msg, imgData);
+        alert("Order Submitted!");
+    }
+
+    async function submitDeposit() {
+        const amt = document.getElementById('tAmt').value, last5 = document.getElementById('tLast5').value, tele = document.getElementById('tTele').value, f = document.getElementById('tFile').files[0];
+        if(!amt || !last5 || !tele || !f) return alert("Fill all fields");
+        const imgData = await toBase64(f);
+        await db.ref('deposits').push({ user: currentUser, amt, last5, tele, img: imgData, status: 'pending', time: new Date().toLocaleString() });
+        const msg = `💰 <b>Deposit Request</b>\n👤 User: ${currentUser}\n💵 Amount: ${amt} ks\n🔢 Last 5: ${last5}\n✈️ Tele: ${tele}`;
+        await sendToTelegram(msg, imgData);
+        alert("Deposit Submitted!");
+    }
+
+    function previewMsgImg(input) { if (input.files && input.files[0]) { const rd = new FileReader(); rd.onload = e => { chatBase64 = e.target.result; document.getElementById('chatImgPreview').src = e.target.result; document.getElementById('chatImgPreviewArea').classList.remove('hidden'); }; rd.readAsDataURL(input.files[0]); } }
+    function clearChatImg() { chatBase64 = null; document.getElementById('chatImgPreviewArea').classList.add('hidden'); document.getElementById('chatFile').value = ""; }
+
+    async function sendChat() {
+        const target = (currentUser === ADMIN_CREDS.u) ? activeChatUser : currentUser;
+        const txt = document.getElementById('chatInput').value.trim();
+        if(!txt && !chatBase64) return;
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        await db.ref('messages/'+target).push({ sender: currentUser, text: txt, img: chatBase64, time: time });
+        document.getElementById('chatInput').value = ""; clearChatImg();
+    }
+
+    function loadMessages(target) {
+        db.ref('messages/'+target).on('value', s => {
+            let h = ""; s.forEach(c => { const m = c.val(); h += `<div class="msg ${m.sender === currentUser ? 'sent' : 'received'}">${m.img ? `<img src="${m.img}" class="chat-img" onclick="window.open(this.src)">` : ''}${m.text ? `<div>${m.text}</div>` : ''}<span class="msg-time">${m.time}</span></div>`; });
+            const b = document.getElementById('chatBox'); b.innerHTML = h; b.scrollTop = b.scrollHeight;
+        });
+    }
+
+    function openChat(user) {
+        activeChatUser = user; document.getElementById('chatTitle').innerText = "Chat: " + user;
+        document.querySelectorAll('.container > div').forEach(d => { if(d.id !== 'authPanel') d.classList.add('hidden'); });
+        document.getElementById('chatPage').classList.remove('hidden');
+        loadMessages(user);
+    }
+
+    function loadAdminData() {
+        db.ref('orders').on('value', s => {
+            let h = "<div class='section-title'>Orders</div>";
+            s.forEach(c => { const o = c.val(); h += `<div class="card"><span class="st-badge st-${o.status}">${o.status}</span><b>${o.webUser}</b><br>${o.item}<br>ID: ${o.gid} | S: ${o.sid}<br>Tele: ${o.tele}<br>${o.img ? `<img src="${o.img}" class="chat-img" onclick="window.open(this.src)">` : ''}<div style="display:flex; gap:5px; margin-top:10px;"><button class="btn btn-wallet" style="background:#00ff88; flex:1;" onclick="updateSt('${c.key}','done')">Done</button><button class="btn btn-direct" style="background:#ff4444; flex:1;" onclick="updateSt('${c.key}','cancel')">Cancel</button><button class="btn btn-wallet" style="flex:1;" onclick="openChat('${o.webUser}')">Chat</button></div></div>`; });
+            document.getElementById('admPendingList').innerHTML = h;
+        });
+        db.ref('deposits').on('value', s => {
+            let h = "<div class='section-title'>Deposits</div>";
+            s.forEach(c => { const d = c.val(); if(d.status==='pending') h += `<div class="card"><b>${d.user}</b> - ${d.amt}ks<br><img src="${d.img}" class="chat-img" onclick="window.open(this.src)"><button class="btn btn-wallet" onclick="approveDep('${c.key}','${d.user}',${d.amt})">Approve</button></div>`; });
+            document.getElementById('admDepoList').innerHTML = h;
+        });
+        db.ref('users').on('value', s => {
+            let h = "<div class='section-title'>Users Balance</div>";
+            s.forEach(c => { if(c.key !== ADMIN_CREDS.u) h += `<div class="card" style="display:flex; justify-content:space-between; align-items:center;"><div><b>${c.key}</b><br><small>${c.val().balance}ks</small></div><button class="btn btn-direct" style="width:auto; padding:5px 15px;" onclick="openChat('${c.key}')">Chat</button></div>`; });
+            document.getElementById('admUserList').innerHTML = h;
+        });
+    }
+
+    async function updateSt(id, st) { await db.ref('orders/'+id).update({ status: st }); }
+    async function approveDep(k, u, a) { const s = (await db.ref('users/'+u+'/balance').once('value')).val() || 0; await db.ref('users/'+u).update({ balance: s + parseInt(a) }); await db.ref('deposits/'+k).update({ status: 'approved' }); }
+    function loadUserBalance() { db.ref('users/'+currentUser+'/balance').on('value', s => document.getElementById('uBal').innerText = (s.val()||0).toLocaleString()); }
+    function loadUserOrders() { db.ref('orders').orderByChild('webUser').equalTo(currentUser).on('value', s => { let h = ""; s.forEach(c => { const o = c.val(); h += `<div class="card"><span class="st-badge st-${o.status}">${o.status}</span><b>${o.item}</b><br><small>${o.time}</small></div>`; }); document.getElementById('userOrders').innerHTML = h || "No Orders"; }); }
+    function toggleAuth(s) { document.getElementById('loginView').classList.toggle('hidden', s); document.getElementById('signView').classList.toggle('hidden', !s); }
+    function toggleForm(t) { document.getElementById('directForm').classList.toggle('hidden', t!=='direct'); document.getElementById('walletForm').classList.toggle('hidden', t!=='wallet'); }
+    async function toBase64(f) { return new Promise(r => { const rd = new FileReader(); rd.onload = e => r(e.target.result); rd.readAsDataURL(f); }); }
+    function nav(p, el) { document.querySelectorAll('.container > div').forEach(d => { if(d.id !== 'authPanel') d.classList.add('hidden'); }); document.getElementById(p+'Page').classList.remove('hidden'); document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active')); el.classList.add('active'); if(p==='chat' && currentUser!==ADMIN_CREDS.u) openChat(currentUser); }
+    function logout() { localStorage.removeItem('zan_user'); location.reload(); }
+    window.onload = startApp;
+</script>
+</body>
+</html>
